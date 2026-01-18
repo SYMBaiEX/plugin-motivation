@@ -37,26 +37,26 @@ export const MotivationEvents = {
    * This is the "catch-all" event — consumers can check what changed.
    */
   UPDATED: 'MOTIVATION_UPDATED',
-  
+
   /** 
    * Emitted when the priority list changes (different needs or different order).
    * WHY SEPARATE? Some consumers only care when priorities shift, not every update.
    */
   PRIORITIES_CHANGED: 'MOTIVATION_PRIORITIES_CHANGED',
-  
+
   /** 
    * Emitted when a new constraint activates.
    * WHY SEPARATE? Constraints are "stop conditions" that may need immediate attention.
    */
   CONSTRAINT_ACTIVATED: 'MOTIVATION_CONSTRAINT_ACTIVATED',
-  
+
   /** 
    * Emitted when the dominant frame shifts.
    * WHY SEPARATE? Frame shifts are significant events (e.g., entering survival mode)
    * that may trigger special handling in other plugins.
    */
   FRAME_SHIFTED: 'MOTIVATION_FRAME_SHIFTED',
-  
+
   /** 
    * Emitted when a goal candidate is identified (V3).
    * Prepared for future goal integration.
@@ -136,7 +136,7 @@ export const SignalIntensity = {
     satisfied: 0.0,   // Well-met, no action needed
     abundant: 0.0,    // Excess is not a priority (might be an opportunity)
   },
-  
+
   // Physiological signals → intensity
   physiological: {
     satisfied: 0.0,   // Body is fine
@@ -164,7 +164,7 @@ export const Defaults = {
    * should be addressed before higher ones.
    */
   DEFAULT_FRAME: 'maslow' as const,
-  
+
   /**
    * Physiological level that forces survival frame (0-100).
    * WHY 75? This aligns with PhysiologicalThresholds.HIGH. When any
@@ -172,7 +172,7 @@ export const Defaults = {
    * should focus on immediate survival, not growth or social needs.
    */
   SURVIVAL_THRESHOLD: 75,
-  
+
   /**
    * Minimum milliseconds between recalculations.
    * WHY 1000ms? Motivation doesn't change that fast. Recalculating more
@@ -181,7 +181,7 @@ export const Defaults = {
    * in quick succession.
    */
   UPDATE_THROTTLE_MS: 1000,
-  
+
   /**
    * Resource level considered "low".
    * WHY 100? This is a placeholder. Resource thresholds should really
@@ -189,7 +189,7 @@ export const Defaults = {
    * work should make this configurable per resource type.
    */
   RESOURCE_LOW_THRESHOLD: 100,
-  
+
   /**
    * Resource level considered "abundant".
    */
@@ -312,30 +312,54 @@ export const IndicatorMap = {
   /**
    * Critical indicators - external situation demands immediate attention.
    * These suggest the domain is in crisis and limiting all options.
+   * 
+   * WHY THESE VALUES?
+   * - 'none': Power plugin uses for zero influence/leverage
+   * - 'isolated': Relationship plugin uses for no social connections
    */
-  critical: ['critical', 'emergency', 'failing', 'depleted', 'crisis', 'severe'],
-  
+  critical: ['critical', 'emergency', 'failing', 'depleted', 'crisis', 'severe', 'none', 'isolated'],
+
   /**
    * Strained indicators - external situation is concerning, limits options.
    * These suggest caution but not crisis.
+   * 
+   * WHY THESE VALUES?
+   * - 'contested', 'vulnerable': Power plugin control levels
+   * - 'minimal': Notoriety plugin visibility/reach, Relationship interaction
+   * - 'negative': Notoriety plugin sentiment level
+   * - 'narrow': Notoriety/Relationship diversity
+   * - 'sparse': Relationship plugin connection level
    */
-  strained: ['cautious', 'low', 'strained', 'declining', 'at_risk', 'weak', 'poor', 'unstable'],
-  
+  strained: [
+    'cautious', 'low', 'strained', 'declining', 'at_risk', 'weak', 'poor', 'unstable',
+    'contested', 'vulnerable', 'minimal', 'negative', 'narrow', 'sparse',
+  ],
+
   /**
    * Stable indicators - external situation is neutral.
    * These suggest no particular concern or opportunity.
+   * 
+   * WHY "mixed"? Notoriety plugin uses 'mixed' for ambiguous sentiment.
    */
-  stable: ['stable', 'moderate', 'adequate', 'neutral', 'balanced', 'okay', 'normal'],
-  
+  stable: ['stable', 'moderate', 'adequate', 'neutral', 'balanced', 'okay', 'normal', 'mixed'],
+
   /**
    * Favorable indicators - external situation is positive.
    * These suggest opportunity for action.
+   * 
+   * WHY THESE VALUES?
+   * - 'broad': Notoriety/Relationship diversity
+   * - 'connected': Relationship plugin status
+   * - 'active': Relationship plugin interaction level
    */
-  favorable: ['good', 'healthy', 'improving', 'growing', 'positive', 'solid'],
-  
+  favorable: ['good', 'healthy', 'improving', 'growing', 'positive', 'solid', 'broad', 'connected', 'active'],
+
   /**
    * Strong indicators - external situation is very favorable.
    * These suggest bold action is enabled.
+   * 
+   * WHY "dominant"? Power plugin uses 'dominant' for maximum influence.
+   * WHY "thriving"? Relationship plugin uses for best connection status.
    */
-  strong: ['secure', 'strong', 'high', 'abundant', 'excellent', 'thriving', 'robust'],
+  strong: ['secure', 'strong', 'high', 'abundant', 'excellent', 'thriving', 'robust', 'dominant'],
 } as const;

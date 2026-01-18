@@ -65,6 +65,7 @@ import { patternsToPriorities } from '../output/priorities.ts';
 import { patternsToConstraints } from '../output/constraints.ts';
 import { patternsToOpportunities } from '../output/opportunities.ts';
 import { generateNarrative, formatMotivationContext } from '../narrative/generator.ts';
+import { generateGoalCandidates } from '../integration/goals.ts';
 
 /**
  * MotivationService
@@ -404,6 +405,14 @@ export class MotivationService extends Service {
     // -------------------------------------------------------------------------
     this.pushMotivationHint();
 
+    // -------------------------------------------------------------------------
+    // STEP 10: Generate and process goal candidates
+    // WHY? High-priority needs deserve explicit goals. This bridges
+    // "what matters" (motivation) to "what to do" (goals).
+    // WHY AWAIT? Fire-and-forget can cause unhandled promise rejections.
+    // -------------------------------------------------------------------------
+    await this.processGoalCandidates();
+
     this.runtime.logger.debug(
       {
         src: 'plugin:motivation',
@@ -452,6 +461,69 @@ export class MotivationService extends Service {
       );
     } catch {
       // Silently ignore errors - this is a nice-to-have integration
+    }
+  }
+
+  /**
+   * Process and emit goal candidates.
+   * 
+   * WHY EMIT, NOT CREATE?
+   * --------------------
+   * Motivation is an interpreter, not an actor. We identify what goals
+   * COULD be useful, but the decision to create them belongs to:
+   * 
+   * - plugin-autonomous (decides what to do based on motivation)
+   * - The user (may want to approve goals)
+   * - Other plugins with goal-creation logic
+   * 
+   * We emit MOTIVATION_GOAL_CANDIDATE events so interested parties can:
+   * 1. See what motivation suggests
+   * 2. Decide whether to create actual goals
+   * 3. Modify/filter candidates before creation
+   * 
+   * This maintains clean separation of concerns:
+   * - Motivation = "what matters" (interpretation)
+   * - Autonomous = "what to do" (decision)
+   * - Goals = "track progress" (persistence)
+   */
+  private async processGoalCandidates(): Promise<void> {
+    try {
+      // Generate goal candidates from current motivation state
+      // Uses integration/goals.ts utilities which convert priorities/opportunities
+      const candidates = generateGoalCandidates(this.state, {
+        minIntensity: 0.5, // Only consider meaningful priorities
+        maxCandidates: 5,
+        includeOpportunities: true,
+        includeConstraintGoals: false, // Constraints are limits, not goals
+      });
+
+      if (candidates.length === 0) {
+        return;
+      }
+
+      // Emit events for each candidate
+      // WHY EVENTS? Allows plugin-autonomous or others to listen and act
+      // WHY AWAIT? Ensures errors propagate to the try/catch and avoids
+      // unhandled promise rejections from fire-and-forget calls.
+      for (const candidate of candidates) {
+        await this.runtime.emitEvent(MotivationEvents.GOAL_CANDIDATE, {
+          runtime: this.runtime,
+          source: 'motivation',
+          agentId: this.runtime.agentId,
+          candidate,
+        });
+      }
+
+      this.runtime.logger.debug(
+        { src: 'plugin:motivation', candidateCount: candidates.length },
+        'Emitted goal candidates'
+      );
+    } catch (error) {
+      // Goal candidate processing is optional - don't fail the whole recalculation
+      this.runtime.logger.debug(
+        { src: 'plugin:motivation', error: error instanceof Error ? error.message : String(error) },
+        'Failed to process goal candidates'
+      );
     }
   }
 
@@ -532,6 +604,79 @@ export class MotivationService extends Service {
    */
   getState(): MotivationState {
     return { ...this.state };
+  }
+
+  /**
+   * Get motivation state in the format expected by plugin-autonomous.
+   * 
+   * WHY THIS ADAPTER METHOD?
+   * ------------------------
+   * plugin-autonomous was designed before plugin-motivation was finalized.
+   * It expects a slightly different interface:
+   * - priorities with {id, label, intensity, source}
+   * - constraints with {id, description, severity}
+   * - opportunities with {id, description, relevance}
+   * - disposition (derived from frame and constraints)
+   * 
+   * This method adapts our internal format to what autonomous expects.
+   * We maintain both formats for backward compatibility and clean separation.
+   * 
+   * USED BY: plugin-autonomous/src/phase3/service.ts getMotivationState()
+   */
+  getMotivationState(): {
+    priorities: Array<{ id: string; label: string; intensity: number; source: string }>;
+    constraints: Array<{ id: string; description: string; severity: 'hard' | 'soft' }>;
+    opportunities: Array<{ id: string; description: string; relevance: number }>;
+    disposition: 'conservative' | 'balanced' | 'opportunistic';
+  } | null {
+    // WHY ALL THREE? Only return null when truly empty. If opportunities exist
+    // but priorities/constraints don't, we should still return the opportunities.
+    if (!this.state.priorities.length && !this.state.constraints.length && !this.state.opportunities.length) {
+      return null;
+    }
+
+    // Map priorities to autonomous format
+    const priorities = this.state.priorities.map(p => ({
+      id: p.need,
+      label: p.rationale || p.need.replace(/_/g, ' '),
+      intensity: p.intensity,
+      source: p.drivers.join(', ') || 'motivation',
+    }));
+
+    // Map constraints to autonomous format
+    // WHY 'soft' default? Most motivation constraints are guidance, not hard blocks
+    const constraints = this.state.constraints.map(c => ({
+      id: c.type,
+      description: `${c.guidance} (${c.because})`,
+      severity: 'soft' as const,
+    }));
+
+    // Map opportunities to autonomous format
+    const opportunities = this.state.opportunities.map(o => ({
+      id: o.type,
+      description: `${o.type.replace(/_/g, ' ')} (${o.because})`,
+      relevance: o.potential,
+    }));
+
+    // Derive disposition from frame and constraints
+    // - survival/foundation_shaky → conservative
+    // - stable_foundation with opportunities → opportunistic
+    // - otherwise → balanced
+    const hasHardConstraints = this.state.constraints.length > 0 &&
+      this.patterns.some(p => p.id === 'survival_mode' || p.id === 'foundation_shaky');
+    const hasGoodOpportunities = this.state.opportunities.length > 0 &&
+      this.state.opportunities.some(o => o.potential > 0.5);
+
+    const disposition: 'conservative' | 'balanced' | 'opportunistic' =
+      hasHardConstraints ? 'conservative' :
+        hasGoodOpportunities ? 'opportunistic' : 'balanced';
+
+    return {
+      priorities,
+      constraints,
+      opportunities,
+      disposition,
+    };
   }
 
   /**
