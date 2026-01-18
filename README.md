@@ -230,6 +230,13 @@ runtime.on('MOTIVATION_FRAME_SHIFTED', (payload) => {
 runtime.on('MOTIVATION_CONSTRAINT_ACTIVATED', (payload) => {
   console.log('New constraint:', payload.constraint);
 });
+
+// When a goal candidate is generated
+runtime.on('MOTIVATION_GOAL_CANDIDATE', (payload) => {
+  console.log('Goal candidate:', payload.candidate.name);
+  console.log('Relevance:', payload.candidate.relevance);
+  // plugin-autonomous handles this automatically
+});
 ```
 
 ## Configuration
@@ -271,6 +278,38 @@ if (appraisalService) {
 ### With plugin-autonomous
 
 **We advise, they decide.** We output priorities, constraints, and opportunities. Autonomous (or other decision-making plugins) uses this context to choose actions. We don't execute anything.
+
+**Integration points:**
+
+1. **Motivation state adapter**: `getMotivationState()` provides a format optimized for autonomous's planning
+2. **Goal candidate events**: We emit `MOTIVATION_GOAL_CANDIDATE`, autonomous listens and creates goals
+3. **Motivation hints**: We push hints to the autonomous message service for relevance scoring
+
+```typescript
+// Autonomous uses motivation for planning context
+const motivationService = runtime.getService('motivation');
+const motivationState = motivationService.getMotivationState();
+// Returns: { priorities, constraints, opportunities, disposition }
+
+// Autonomous listens for goal candidates
+// (This happens automatically in plugin-autonomous)
+runtime.on('MOTIVATION_GOAL_CANDIDATE', async (payload) => {
+  if (payload.candidate.relevance >= 0.7) {
+    await goalService.createGoal(...);
+  }
+});
+```
+
+### With plugin-goals
+
+**We suggest, they persist.** We generate goal candidates based on priorities and opportunities. Plugin-autonomous evaluates these candidates and creates goals via plugin-goals. We never create goals directly — that would mix interpretation with action.
+
+**Why this separation?**
+- Motivation says "security matters right now" (interpretation)
+- Autonomous decides "yes, let's make that a goal" (decision)
+- Goals tracks "restore security" as an active objective (persistence)
+
+The `getMotivationState()` adapter method is specifically designed for this integration — it formats our internal state into the structure that autonomous and goals expect.
 
 ### With the LLM
 
@@ -407,14 +446,69 @@ Tests cover:
 - Frame filtering (6 tests)
 - Output generation (7 tests)
 
+## Goal Candidate Generation
+
+When motivation identifies urgent priorities or valuable opportunities, it generates **goal candidates** — suggestions that can become actual goals.
+
+### Why Goal Candidates, Not Direct Goals?
+
+```
+Motivation (interpreter) → emits candidates → Autonomous (decision-maker) → creates goals
+```
+
+**Separation of concerns:**
+- Motivation interprets "what matters" — it shouldn't decide "what to do"
+- Autonomous decides "what to do" — it's the action selector
+- Goals persist "what to pursue" — managed by plugin-goals
+
+**This flow means:**
+1. Motivation generates candidates based on priorities/opportunities
+2. It emits `MOTIVATION_GOAL_CANDIDATE` events
+3. Plugin-autonomous listens, evaluates relevance (≥0.7 threshold)
+4. If relevant, autonomous creates a goal via plugin-goals
+
+### Candidate Sources
+
+| Source | When Generated | Goal Type |
+|--------|---------------|-----------|
+| **Priority** | Intensity ≥ 0.4 | `objective` (low), `milestone` (med), `action` (high) |
+| **Opportunity** | Potential ≥ 0.5 | `action` |
+| **Constraint** | Optional flag enabled | `objective` |
+
+### Using Goal Candidates
+
+```typescript
+import { generateGoalCandidates, convertPriorityToGoal } from '@elizaos/plugin-motivation';
+
+// Generate candidates from current state
+const candidates = generateGoalCandidates(motivationState, {
+  minIntensity: 0.5,       // Only urgent priorities
+  maxCandidates: 3,        // Limit output
+  includeOpportunities: true,
+});
+
+// Convert a specific priority to goal creation params
+const goalParams = convertPriorityToGoal(priority, agentId);
+await goalService.createGoal(goalParams);
+```
+
+### Exported Utilities
+
+| Function | Purpose |
+|----------|---------|
+| `generateGoalCandidates(state, options?)` | Generate candidates from motivation state |
+| `convertPriorityToGoal(priority, agentId)` | Convert priority to goal params |
+| `convertOpportunityToGoal(opportunity, agentId)` | Convert opportunity to goal params |
+| `suggestGoalUpdate(goalMetadata, state)` | Suggest updates for existing goals |
+
 ## Future Work
 
-### V1 Enhancements
+### V1 Enhancements (Completed)
 - [x] Appraisal integration (situational awareness from plugin-appraisal)
 - [x] Situational patterns (financial_constraint, influence_position, visibility_exposure)
-- [ ] Runtime context (current task, audience, time pressure)
-- [ ] Goal candidate generation
-- [ ] Integration with plugin-goals for goal suggestions
+- [x] Goal candidate generation
+- [x] Integration with plugin-goals for goal suggestions
+- [x] Event emission for goal candidates (MOTIVATION_GOAL_CANDIDATE)
 
 ### V2 Enhancements
 - [ ] Learning from outcomes (which priorities led to good results)

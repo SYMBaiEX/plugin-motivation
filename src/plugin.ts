@@ -98,6 +98,15 @@ export const motivationPlugin: Plugin = {
    * 1. It provides the raw state we interpret
    * 2. We subscribe to its events to know when to recalculate
    * 3. We can't function without it (we'd have nothing to interpret)
+   * 
+   * WHY NO GOALS DEPENDENCY?
+   * Motivation INTERPRETS state, it doesn't CREATE goals. We emit
+   * MOTIVATION_GOAL_CANDIDATE events for interested parties (like
+   * plugin-autonomous) to act on. This maintains clean separation:
+   * 
+   * - Motivation = "what matters" (interpretation)
+   * - Autonomous = "what to do" (decision)
+   * - Goals = "track progress" (persistence)
    */
   dependencies: ['@elizaos/plugin-homeostasis'],
 

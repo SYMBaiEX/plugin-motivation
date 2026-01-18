@@ -134,7 +134,7 @@ export function calculatePhysiologicalStress(
     physiologicalToSignal(physiological.hydration),
     physiologicalToSignal(physiological.health),
   ];
-  
+
   // Return the most severe signal
   if (signals.includes('critical')) return 'critical';
   if (signals.includes('high')) return 'high';
@@ -168,7 +168,7 @@ export function stateToSignals(
       autonomy: driveToSignal(drives.autonomy),
       meaning: driveToSignal(drives.meaning),
     },
-    
+
     // Convert each physiological variable to its signal
     physiological: {
       hunger: physiologicalToSignal(physiological.hunger),
@@ -176,13 +176,13 @@ export function stateToSignals(
       hydration: physiologicalToSignal(physiological.hydration),
       health: physiologicalToSignal(physiological.health),
     },
-    
+
     // Calculate overall physiological stress
     physiologicalStress: calculatePhysiologicalStress(physiological),
-    
+
     // Convert resources
     resources: convertResources(resources),
-    
+
     // Convert appraisals to situational signals
     situational: convertAppraisals(appraisals),
   };
@@ -197,7 +197,7 @@ export function stateToSignals(
  */
 function convertResources(resources: Resources): Record<string, ResourceSignal> {
   const result: Record<string, ResourceSignal> = {};
-  
+
   for (const [key, value] of Object.entries(resources)) {
     if (typeof value === 'number') {
       result[key] = resourceToSignal(value);
@@ -206,7 +206,7 @@ function convertResources(resources: Resources): Record<string, ResourceSignal> 
       result[key] = resourceToSignal(innerValue);
     }
   }
-  
+
   return result;
 }
 
@@ -336,21 +336,38 @@ export function appraisalToSignal(appraisal: Appraisal): SituationalSignal {
   if (appraisal.confidence < AppraisalDefaults.CONFIDENCE_THRESHOLD) {
     return 'stable';
   }
-  
+
   // -------------------------------------------------------------------------
   // STEP 2: Extract indicator from common payload fields
   // WHY MULTIPLE FIELDS? Different evaluators use different conventions.
-  // We check the most common patterns in order of likelihood.
+  // We check the most common patterns in order of likelihood:
+  // 
+  // - plugin-money: { status: 'cautious' }
+  // - plugin-power: { influence: 'strong', control: 'stable' }
+  // - plugin-notoriety: { visibility: 'high', sentiment: 'positive' }
+  // - generic: { level, state, condition }
+  // 
+  // We take the FIRST non-empty value in priority order. Primary field
+  // (status/influence/visibility) is preferred over secondary fields.
   // -------------------------------------------------------------------------
   const payload = appraisal.payload as Record<string, unknown>;
   const indicator = String(
-    payload?.status ??     // Most common: { status: 'cautious' }
-    payload?.level ??      // Alternative: { level: 'low' }
-    payload?.state ??      // Alternative: { state: 'declining' }
-    payload?.condition ??  // Alternative: { condition: 'poor' }
+    // Primary assessment fields (most important)
+    payload?.status ??     // Money: 'secure' | 'cautious' | 'critical'
+    payload?.influence ??  // Power: 'dominant' | 'strong' | 'moderate' | 'weak' | 'none'
+    payload?.visibility ?? // Notoriety: 'high' | 'moderate' | 'low' | 'minimal'
+    // Secondary fields
+    payload?.control ??    // Power: 'secure' | 'stable' | 'contested' | 'vulnerable'
+    payload?.sentiment ??  // Notoriety: 'positive' | 'negative' | 'mixed' | 'neutral'
+    payload?.leverage ??   // Power: 'high' | 'moderate' | 'low' | 'none'
+    payload?.reach ??      // Notoriety: 'broad' | 'moderate' | 'narrow' | 'minimal'
+    // Generic fields for unknown evaluators
+    payload?.level ??      // Generic: { level: 'low' }
+    payload?.state ??      // Generic: { state: 'declining' }
+    payload?.condition ??  // Generic: { condition: 'poor' }
     ''
   ).toLowerCase().trim();
-  
+
   // -------------------------------------------------------------------------
   // STEP 3: Handle empty indicator
   // WHY? If none of our expected fields exist, we don't know what the
@@ -359,7 +376,7 @@ export function appraisalToSignal(appraisal: Appraisal): SituationalSignal {
   if (!indicator) {
     return 'stable';
   }
-  
+
   // -------------------------------------------------------------------------
   // STEP 4: Match against indicator maps
   // WHY THIS ORDER? Most severe → least severe ensures we don't miss
@@ -381,7 +398,7 @@ export function appraisalToSignal(appraisal: Appraisal): SituationalSignal {
   if (IndicatorMap.stable.some(k => indicator.includes(k))) {
     return 'stable';
   }
-  
+
   // -------------------------------------------------------------------------
   // STEP 5: Default to neutral
   // WHY? Unknown terminology shouldn't trigger constraints or opportunities.
@@ -401,11 +418,11 @@ function convertAppraisals(
   appraisals: Record<string, Appraisal>
 ): Record<string, SituationalSignal> {
   const result: Record<string, SituationalSignal> = {};
-  
+
   for (const [domain, appraisal] of Object.entries(appraisals)) {
     result[domain] = appraisalToSignal(appraisal);
   }
-  
+
   return result;
 }
 
