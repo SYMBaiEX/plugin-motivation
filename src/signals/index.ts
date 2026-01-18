@@ -351,22 +351,38 @@ export function appraisalToSignal(appraisal: Appraisal): SituationalSignal {
   // (status/influence/visibility) is preferred over secondary fields.
   // -------------------------------------------------------------------------
   const payload = appraisal.payload as Record<string, unknown>;
-  const indicator = String(
+
+  // -------------------------------------------------------------------------
+  // WHY THIS APPROACH? The nullish coalescing (??) treats empty strings ('')
+  // as valid values, which can block later non-empty values. Instead, we
+  // evaluate each candidate field, filter out empty strings, and pick the
+  // first non-empty value.
+  // 
+  // Priority order matters: primary fields (status/influence/visibility)
+  // should be preferred over secondary fields.
+  // -------------------------------------------------------------------------
+  const candidateFields = [
     // Primary assessment fields (most important)
-    payload?.status ??     // Money: 'secure' | 'cautious' | 'critical'
-    payload?.influence ??  // Power: 'dominant' | 'strong' | 'moderate' | 'weak' | 'none'
-    payload?.visibility ?? // Notoriety: 'high' | 'moderate' | 'low' | 'minimal'
+    payload?.status,       // Money: 'secure' | 'cautious' | 'critical'
+    payload?.influence,    // Power: 'dominant' | 'strong' | 'moderate' | 'weak' | 'none'
+    payload?.visibility,   // Notoriety: 'high' | 'moderate' | 'low' | 'minimal'
     // Secondary fields
-    payload?.control ??    // Power: 'secure' | 'stable' | 'contested' | 'vulnerable'
-    payload?.sentiment ??  // Notoriety: 'positive' | 'negative' | 'mixed' | 'neutral'
-    payload?.leverage ??   // Power: 'high' | 'moderate' | 'low' | 'none'
-    payload?.reach ??      // Notoriety: 'broad' | 'moderate' | 'narrow' | 'minimal'
+    payload?.control,      // Power: 'secure' | 'stable' | 'contested' | 'vulnerable'
+    payload?.sentiment,    // Notoriety: 'positive' | 'negative' | 'mixed' | 'neutral'
+    payload?.leverage,     // Power: 'high' | 'moderate' | 'low' | 'none'
+    payload?.reach,        // Notoriety: 'broad' | 'moderate' | 'narrow' | 'minimal'
     // Generic fields for unknown evaluators
-    payload?.level ??      // Generic: { level: 'low' }
-    payload?.state ??      // Generic: { state: 'declining' }
-    payload?.condition ??  // Generic: { condition: 'poor' }
-    ''
-  ).toLowerCase().trim();
+    payload?.level,        // Generic: { level: 'low' }
+    payload?.state,        // Generic: { state: 'declining' }
+    payload?.condition,    // Generic: { condition: 'poor' }
+  ];
+
+  // Find first non-empty candidate: convert to string, trim, filter empties
+  const indicator = candidateFields
+    .map(field => String(field ?? '').trim())
+    .find(val => val.length > 0)
+    ?.toLowerCase()
+    .trim() ?? '';
 
   // -------------------------------------------------------------------------
   // STEP 3: Handle empty indicator

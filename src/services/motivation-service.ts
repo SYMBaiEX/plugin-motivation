@@ -409,8 +409,9 @@ export class MotivationService extends Service {
     // STEP 10: Generate and process goal candidates
     // WHY? High-priority needs deserve explicit goals. This bridges
     // "what matters" (motivation) to "what to do" (goals).
+    // WHY AWAIT? Fire-and-forget can cause unhandled promise rejections.
     // -------------------------------------------------------------------------
-    this.processGoalCandidates();
+    await this.processGoalCandidates();
 
     this.runtime.logger.debug(
       {
@@ -511,7 +512,7 @@ export class MotivationService extends Service {
    * - Autonomous = "what to do" (decision)
    * - Goals = "track progress" (persistence)
    */
-  private processGoalCandidates(): void {
+  private async processGoalCandidates(): Promise<void> {
     try {
       // Generate goal candidates from current motivation state
       // Uses integration/goals.ts utilities which convert priorities/opportunities
@@ -528,8 +529,10 @@ export class MotivationService extends Service {
 
       // Emit events for each candidate
       // WHY EVENTS? Allows plugin-autonomous or others to listen and act
+      // WHY AWAIT? Ensures errors propagate to the try/catch and avoids
+      // unhandled promise rejections from fire-and-forget calls.
       for (const candidate of candidates) {
-        this.runtime.emitEvent(MotivationEvents.GOAL_CANDIDATE, {
+        await this.runtime.emitEvent(MotivationEvents.GOAL_CANDIDATE, {
           runtime: this.runtime,
           source: 'motivation',
           agentId: this.runtime.agentId,
@@ -652,7 +655,9 @@ export class MotivationService extends Service {
     opportunities: Array<{ id: string; description: string; relevance: number }>;
     disposition: 'conservative' | 'balanced' | 'opportunistic';
   } | null {
-    if (!this.state.priorities.length && !this.state.constraints.length) {
+    // WHY ALL THREE? Only return null when truly empty. If opportunities exist
+    // but priorities/constraints don't, we should still return the opportunities.
+    if (!this.state.priorities.length && !this.state.constraints.length && !this.state.opportunities.length) {
       return null;
     }
 

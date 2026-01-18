@@ -452,7 +452,7 @@ When motivation identifies urgent priorities or valuable opportunities, it gener
 
 ### Why Goal Candidates, Not Direct Goals?
 
-```
+```text
 Motivation (interpreter) → emits candidates → Autonomous (decision-maker) → creates goals
 ```
 
