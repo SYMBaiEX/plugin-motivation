@@ -465,32 +465,6 @@ export class MotivationService extends Service {
   }
 
   /**
-   * Process goal candidates - generate suggestions and optionally create goals.
-   * 
-   * WHY GOAL CANDIDATES?
-   * -------------------
-   * Motivation identifies "what matters" (priorities). Goal candidates answer
-   * "what could help" by suggesting concrete goals that would address those
-   * priorities.
-   * 
-   * DESIGN DECISIONS:
-   * -----------------
-   * 1. We always generate candidates (for visibility and debugging)
-   * 2. We only CREATE goals if:
-   *    - Goals service is available
-   *    - Auto-create is enabled (MOTIVATION_AUTO_CREATE_GOALS)
-   *    - The candidate is high priority (>= 0.7)
-   * 3. We emit events for all candidates (for other plugins to act on)
-   * 
-   * WHY OPTIONAL AUTO-CREATE?
-   * We default to NOT auto-creating goals because:
-   * - The agent might already have goals for these needs
-   * - The user might want to review/approve goals
-   * - Other plugins (autonomous) might have their own goal logic
-   * 
-   * Set MOTIVATION_AUTO_CREATE_GOALS=true to enable automatic goal creation.
-   */
-  /**
    * Process and emit goal candidates.
    * 
    * WHY EMIT, NOT CREATE?
