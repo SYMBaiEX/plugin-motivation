@@ -32,7 +32,7 @@
  * 4. DECOUPLE VIA EVENTS: Consumers subscribe, we don't call them
  */
 
-import { Service, type IAgentRuntime } from '@elizaos/core';
+import { Service, type EventPayload, type IAgentRuntime } from '@elizaos/core';
 import {
   HomeostasisEvents,
   type IHomeostasisService,
@@ -139,6 +139,17 @@ export class MotivationService extends Service {
 
     // Initialize with empty state
     this.state = this.createEmptyState();
+  }
+
+  private emitCustomEvent(
+    event: string,
+    payload: Record<string, unknown>
+  ): Promise<void> {
+    return this.runtime.emitEvent(event, {
+      runtime: this.runtime,
+      source: 'motivation',
+      ...payload,
+    } as EventPayload);
   }
 
   // ==========================================================================
@@ -506,9 +517,7 @@ export class MotivationService extends Service {
       // WHY AWAIT? Ensures errors propagate to the try/catch and avoids
       // unhandled promise rejections from fire-and-forget calls.
       for (const candidate of candidates) {
-        await this.runtime.emitEvent(MotivationEvents.GOAL_CANDIDATE, {
-          runtime: this.runtime,
-          source: 'motivation',
+        await this.emitCustomEvent(MotivationEvents.GOAL_CANDIDATE, {
           agentId: this.runtime.agentId,
           candidate,
         });
@@ -539,9 +548,7 @@ export class MotivationService extends Service {
    */
   private async emitEvents(previousFrame: Frame): Promise<void> {
     // Always emit updated event
-    await this.runtime.emitEvent(MotivationEvents.UPDATED, {
-      runtime: this.runtime,
-      source: 'motivation',
+    await this.emitCustomEvent(MotivationEvents.UPDATED, {
       agentId: this.runtime.agentId,
       state: this.state,
       previousState: this.previousState,
@@ -549,9 +556,7 @@ export class MotivationService extends Service {
 
     // Check for frame shift
     if (previousFrame.name !== this.currentFrame.name) {
-      await this.runtime.emitEvent(MotivationEvents.FRAME_SHIFTED, {
-        runtime: this.runtime,
-        source: 'motivation',
+      await this.emitCustomEvent(MotivationEvents.FRAME_SHIFTED, {
         agentId: this.runtime.agentId,
         newFrame: this.currentFrame.name,
         previousFrame: previousFrame.name,
@@ -564,9 +569,7 @@ export class MotivationService extends Service {
       const previousTypes = new Set(this.previousState.constraints.map(c => c.type));
       for (const constraint of this.state.constraints) {
         if (!previousTypes.has(constraint.type)) {
-          await this.runtime.emitEvent(MotivationEvents.CONSTRAINT_ACTIVATED, {
-            runtime: this.runtime,
-            source: 'motivation',
+          await this.emitCustomEvent(MotivationEvents.CONSTRAINT_ACTIVATED, {
             agentId: this.runtime.agentId,
             constraint,
           });
@@ -580,9 +583,7 @@ export class MotivationService extends Service {
       const currentNeeds = this.state.priorities.map(p => p.need).join(',');
 
       if (previousNeeds !== currentNeeds) {
-        await this.runtime.emitEvent(MotivationEvents.PRIORITIES_CHANGED, {
-          runtime: this.runtime,
-          source: 'motivation',
+        await this.emitCustomEvent(MotivationEvents.PRIORITIES_CHANGED, {
           agentId: this.runtime.agentId,
           priorities: this.state.priorities,
           previousPriorities: this.previousState.priorities,
@@ -798,7 +799,7 @@ export class MotivationService extends Service {
     const value = this.runtime.getSetting(key);
     if (value === null || value === undefined) return defaultValue;
     if (typeof defaultValue === 'number') return Number(value);
-    return value;
+    return String(value);
   }
 
   /**

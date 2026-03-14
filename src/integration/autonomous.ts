@@ -95,14 +95,16 @@ export async function getMotivationContext(
  * @returns Motivation context or null if not available
  */
 export function getMotivationFromState(state: State): MotivationContext | null {
-  const data = state?.data?.providers?.MOTIVATION;
+  const data = state?.data?.providers?.MOTIVATION?.data as
+    | MotivationState
+    | undefined;
 
-  if (!data || !data.frame) {
+  if (!data || !data.dominantFrame) {
     return null;
   }
 
   return {
-    frame: data.frame,
+    frame: data.dominantFrame,
     priorities: data.priorities || [],
     constraints: data.constraints || [],
     opportunities: data.opportunities || [],
@@ -260,4 +262,3 @@ export function formatForPrompt(
   // Full format (uses the narrative)
   return context.narrative;
 }
-

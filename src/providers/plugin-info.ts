@@ -98,8 +98,8 @@ export const pluginSettingsProvider: Provider = {
       text: settingsText.trim(),
       data: {
         defaultFrame,
-        survivalThreshold: parseInt(survivalThreshold, 10),
-        updateThrottleMs: parseInt(updateThrottleMs, 10),
+        survivalThreshold: parseInt(String(survivalThreshold), 10),
+        updateThrottleMs: parseInt(String(updateThrottleMs), 10),
         availableFrames: getAllFrames().map(f => f.name),
       },
     };
